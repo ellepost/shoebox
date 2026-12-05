@@ -1,6 +1,6 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import { fallbacksFor, languageModel } from "./models";
-import { replyDeduper } from "./reply";
+import { replyDeduper, sentThisTurn } from "./reply";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -138,9 +138,9 @@ const fallbackReply: LanguageModelMiddleware = {
 // sends, so only repeats inside the same response are dropped.
 const dedupeReply: LanguageModelMiddleware = {
   specificationVersion: "v4",
-  async wrapGenerate({ doGenerate }) {
+  async wrapGenerate({ doGenerate, params }) {
     const r = await doGenerate();
-    const keep = replyDeduper();
+    const keep = replyDeduper(sentThisTurn(params.prompt as any));
     const content = r.content.flatMap((p: any) => {
       if (p.type !== "text") return [p];
       const text = keep(p.text);
@@ -148,9 +148,9 @@ const dedupeReply: LanguageModelMiddleware = {
     });
     return { ...r, content };
   },
-  async wrapStream({ doStream }) {
+  async wrapStream({ doStream, params }) {
     const r = await doStream();
-    const keep = replyDeduper();
+    const keep = replyDeduper(sentThisTurn(params.prompt as any));
     const held = new Map<string, { start: any; deltas: any[] }>();
     const emit = (c: TransformStreamDefaultController<any>, id: string, start: any, deltas: any[], out: string, text: string) => {
       c.enqueue(start);
