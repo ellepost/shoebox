@@ -1,5 +1,5 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
-import { fallbackModels, languageModel } from "./models";
+import { fallbacksFor, languageModel } from "./models";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -55,7 +55,7 @@ async function withRetries<T>(call: () => PromiseLike<T>): Promise<T> {
 
 /** Runs the call on the primary model, then on each fallback model whose quota isn't known to be spent. */
 async function acrossModels<T>(primaryId: string, primary: () => PromiseLike<T>, onModel: (id: string) => PromiseLike<T>): Promise<T> {
-  const ids = [primaryId, ...fallbackModels.filter((id) => id !== primaryId)];
+  const ids = [primaryId, ...fallbacksFor(primaryId).filter((id) => id !== primaryId)];
   let lastErr: unknown;
   for (const id of ids) {
     if ((exhaustedUntil.get(id) ?? 0) > Date.now()) continue;

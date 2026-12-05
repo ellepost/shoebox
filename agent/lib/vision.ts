@@ -29,11 +29,11 @@ For an invoice, subtotal is the amount before GST/HST. For a payroll summary, to
 
 export async function extractDocument(file: Downloaded): Promise<ExtractedDoc> {
   const { generateText, Output } = await import("ai");
-  const { defaultChatModel } = await import("./models");
+  const { defaultVisionModel } = await import("./models");
   const { chainedModel } = await import("./resilient-model");
   const isImage = file.mediaType.startsWith("image/");
   const { output } = await generateText({
-    model: chainedModel(process.env.SHOEBOX_VISION_MODEL || defaultChatModel),
+    model: chainedModel(process.env.SHOEBOX_VISION_MODEL || defaultVisionModel),
     output: Output.object({ schema: extractedSchema }),
     messages: [
       {

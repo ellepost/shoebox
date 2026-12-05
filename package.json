@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
+    "@ai-sdk/openai-compatible": "^3.0.100",
     "@onkeiki/eve": "^0.1.7",
     "@vercel/connect": "2.9.2",
     "ai": "^7.0.172",

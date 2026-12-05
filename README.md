@@ -105,6 +105,7 @@ npm run dev                  # eve dev server
 | `KEIKI_SIGNING_SECRET` | Optional per-agent signing secret (default: Ed25519 platform signature) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Durable state (`KV_REST_API_*` also accepted). Falls back to a local file |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Optional. When set, `google/*` models call Gemini directly (free tier, no Vercel card) and the agent defaults to `google/gemini-3.5-flash-lite`, falling through `SHOEBOX_FALLBACK_MODELS` when a model's free daily quota (about 20 requests) runs out |
+| `MOONSHOT_API_KEY` | Optional. When set, chat and tool calls run on Kimi (`moonshot/kimi-k3.1-pro-highspeed`, falling back to `kimi-k3`, then Gemini); document vision stays on Gemini, since Kimi's chat API doesn't take PDFs inline |
 | `SHOEBOX_MODEL`, `SHOEBOX_VISION_MODEL` | Model ids (`provider/model`); non-Google ids route through Vercel AI Gateway |
 | `RESET_DEMO_SECRET` | Bearer token for `POST /api/reset-demo` |
 | `SHOEBOX_PUBLIC_URL` | Base URL used in accountant links |
