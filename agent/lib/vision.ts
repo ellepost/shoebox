@@ -32,7 +32,7 @@ export async function extractDocument(file: Downloaded): Promise<ExtractedDoc> {
   const { languageModel } = await import("./models");
   const isImage = file.mediaType.startsWith("image/");
   const { output } = await generateText({
-    model: languageModel(process.env.SHOEBOX_VISION_MODEL ?? "google/gemini-2.5-flash"),
+    model: languageModel(process.env.SHOEBOX_VISION_MODEL ?? "google/gemini-3.5-flash"),
     output: Output.object({ schema: extractedSchema }),
     messages: [
       {
