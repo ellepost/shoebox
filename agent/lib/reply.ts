@@ -2,16 +2,16 @@ const normalize = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** "X X" (the same message written twice in one part) becomes "X". Anything else is returned unchanged. */
 export function collapseRepeat(text: string): string {
-  const paras = text.trim().split(/\n\s*\n/);
-  if (paras.length % 2 === 0) {
-    const half = paras.length / 2;
-    const a = paras.slice(0, half).join("\n\n");
-    if (normalize(a) === normalize(paras.slice(half).join("\n\n"))) return a;
+  for (const sep of [/\n\s*\n/, /\n/]) {
+    const parts = text.trim().split(sep);
+    if (parts.length < 2 || parts.length % 2) continue;
+    const half = parts.length / 2;
+    const a = parts.slice(0, half).join(sep.source.length > 2 ? "\n\n" : "\n");
+    if (normalize(a) === normalize(parts.slice(half).join("\n"))) return a;
   }
   return text;
 }
 
-/** Tracks the reply texts of one model response so an exact repeat can be dropped. */
 export function replyDeduper() {
   const seen = new Set<string>();
   return (text: string): string | null => {

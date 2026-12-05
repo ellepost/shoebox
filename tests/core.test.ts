@@ -117,6 +117,8 @@ test("replyDeduper drops an exact repeat in one response and collapses a doubled
   const reply = "Got it, thanks. I've passed it to your accountant.";
   const keep = replyDeduper();
   assert.equal(keep(`${reply}\n\n${reply}`), reply);
+  assert.equal(replyDeduper()(`${reply}\n${reply}`), reply);
+  assert.equal(replyDeduper()("Line one\nLine two\n\nLine one\nLine two"), "Line one\nLine two");
   assert.equal(keep(` ${reply}\n`), null);
   assert.equal(keep("I'll check whether your statement matches."), "I'll check whether your statement matches.");
   assert.equal(keep("Your statement matches."), "Your statement matches.");
