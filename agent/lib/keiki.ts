@@ -58,7 +58,7 @@ interface AttachmentNote {
 export function attachmentNotes(text: string): AttachmentNote[] {
   const notes: AttachmentNote[] = [];
   for (const hit of text.matchAll(/\[(?:Attachment|File|Document|Image|Photo)[^:\]]*:\s*([^\]]*)/gi)) {
-    const id = /\b(att_[A-Za-z0-9_-]+)/.exec(hit[1])?.[1];
+    const id = (/attachment_id=(att_[A-Za-z0-9_-]+)/.exec(hit[1]) ?? /\b(att_[A-Za-z0-9_-]+)/.exec(hit[1]))?.[1];
     if (id) notes.push({ name: hit[1].split(/[;\n]/)[0].trim(), id });
   }
   if (!notes.length) for (const hit of text.matchAll(/\b(att_[A-Za-z0-9_-]{6,})/g)) notes.push({ name: "", id: hit[1] });
