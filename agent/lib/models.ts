@@ -5,7 +5,7 @@ import { google } from "@ai-sdk/google";
 // everything else routes through the Vercel AI Gateway.
 export const directGemini = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY);
 
-export const defaultChatModel = directGemini ? "google/gemini-2.5-flash" : "openai/gpt-6-luna-fast";
+export const defaultChatModel = directGemini ? "google/gemini-3.5-flash" : "openai/gpt-6-luna-fast";
 
 export function languageModel(id: string) {
   if (directGemini && id.startsWith("google/")) return google(id.slice("google/".length));
