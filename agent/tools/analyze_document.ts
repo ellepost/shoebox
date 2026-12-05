@@ -22,7 +22,7 @@ export default defineTool({
         break;
       } catch (e) {
         if (e instanceof AttachmentError && e.code === "expired") {
-          await mutate((s) => addEvent(s, "system", "attachment_expired", attachment_url));
+          await mutate((s) => addEvent(s, "system", "attachment_expired", /^https?:\/\//.test(attachment_url) ? "signed link" : attachment_url));
           return { ok: false, error: "expired", next: "Ask the client to resend the file; the download link expired." };
         }
         if (attempt === 2) {

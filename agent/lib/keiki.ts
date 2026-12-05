@@ -67,10 +67,7 @@ export function resolveAttachmentRef(ctx: unknown, ref: string): string {
   }
   const byName = notes.find((n) => n.name === ref || n.name.toLowerCase() === ref.toLowerCase());
   const resolved = byName?.id ?? (notes.length === 1 ? notes[0].id : ref);
-  if (resolved === ref) {
-    const last = [...messages].reverse().find((m) => m?.role === "user");
-    console.log(`[shoebox] attachment ref=${ref} unresolved; latest user message: ${messageText(last).slice(0, 400)}`);
-  }
+  if (resolved === ref) console.log(`[shoebox] attachment ref=${ref} unresolved; ${notes.length} attachment notes in latest user message`);
   return resolved;
 }
 
@@ -81,6 +78,8 @@ export async function downloadAttachment(ctx: unknown, ref: string): Promise<Dow
     const path = resolve(ref.replace(/^file:\/\//, ""));
     return { bytes: new Uint8Array(await readFile(path)), mediaType: guessType(path), filename: path.split("/").pop()! };
   }
+  // Signed links grant access to the file, so they never go into errors, logs or the public activity feed.
+  const label = /^https?:\/\//.test(ref) ? "signed link" : ref;
   let url = ref;
   const headers: Record<string, string> = {};
   if (!/^https?:\/\//.test(ref)) {
@@ -91,12 +90,12 @@ export async function downloadAttachment(ctx: unknown, ref: string): Promise<Dow
   }
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) {
-    const where = `${new URL(url).host}${new URL(url).pathname}`;
-    console.log(`[shoebox] attachment ref=${ref} fetch=${where} status=${res.status} body=${(await res.text()).slice(0, 200)}`);
+    const where = label === ref ? `${new URL(url).host}${new URL(url).pathname}` : new URL(url).host;
+    console.log(`[shoebox] attachment ref=${label} fetch=${where} status=${res.status} body=${(await res.text()).slice(0, 200)}`);
   }
-  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status}) for ${ref}`);
-  if (res.status === 404) throw new AttachmentError("not_found", `Attachment not found: ${ref}`);
-  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status}) for ${ref}`);
+  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status}) for ${label}`);
+  if (res.status === 404) throw new AttachmentError("not_found", `Attachment not found: ${label}`);
+  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status}) for ${label}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   const cd = res.headers.get("content-disposition") ?? "";
   const filename = /filename="?([^";]+)/.exec(cd)?.[1] ?? ref.split("/").pop()!.split("?")[0];
