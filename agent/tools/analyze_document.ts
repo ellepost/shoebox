@@ -12,6 +12,7 @@ export default defineTool({
     attachment_url: z.string().min(1).describe("Keiki attachment_id (att_...) or signed attachment URL"),
   }),
   async execute({ attachment_url }, ctx) {
+    console.log(`[shoebox] analyze_document ref=${attachment_url}`);
     requireRole(ctx, ["client", "accountant"]);
     let file;
     for (let attempt = 1; attempt <= 2; attempt++) {

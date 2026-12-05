@@ -57,9 +57,13 @@ export async function downloadAttachment(ctx: unknown, ref: string): Promise<Dow
     headers.Authorization = `Bearer ${creds.token}`;
   }
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status})`);
-  if (res.status === 404) throw new AttachmentError("not_found", "Attachment not found");
-  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status})`);
+  if (!res.ok) {
+    const where = `${new URL(url).host}${new URL(url).pathname}`;
+    console.log(`[shoebox] attachment ref=${ref} fetch=${where} status=${res.status} body=${(await res.text()).slice(0, 200)}`);
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status}) for ${ref}`);
+  if (res.status === 404) throw new AttachmentError("not_found", `Attachment not found: ${ref}`);
+  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status}) for ${ref}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   const cd = res.headers.get("content-disposition") ?? "";
   const filename = /filename="?([^";]+)/.exec(cd)?.[1] ?? ref.split("/").pop()!.split("?")[0];
