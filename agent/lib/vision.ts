@@ -33,7 +33,7 @@ export async function extractDocument(file: Downloaded): Promise<ExtractedDoc> {
   const { chainedModel } = await import("./resilient-model");
   const isImage = file.mediaType.startsWith("image/");
   const { output } = await generateText({
-    model: chainedModel(process.env.SHOEBOX_VISION_MODEL ?? defaultChatModel),
+    model: chainedModel(process.env.SHOEBOX_VISION_MODEL || defaultChatModel),
     output: Output.object({ schema: extractedSchema }),
     messages: [
       {
