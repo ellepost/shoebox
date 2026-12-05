@@ -124,21 +124,3 @@ test("replyDeduper drops an exact repeat in one response and collapses a doubled
   assert.equal(keep("Your statement matches."), "Your statement matches.");
   assert.equal(keep("Hi!\n\nWhat's next?"), "Hi!\n\nWhat's next?");
 });
-
-test("replyDeduper drops an exact repeat of text already sent earlier in the same turn", async () => {
-  const { replyDeduper, sentThisTurn } = await import("../agent/lib/reply.ts");
-  const msg = "D1 is approved and Sam has been notified.";
-  const prompt = [
-    { role: "user", content: [{ type: "text", text: "earlier" }] },
-    { role: "assistant", content: [{ type: "text", text: "Old reply from a previous turn." }] },
-    { role: "user", content: [{ type: "text", text: "approve" }] },
-    { role: "assistant", content: [{ type: "text", text: msg }, { type: "tool-call", toolName: "log_event" }] },
-    { role: "tool", content: [{ type: "tool-result" }] },
-  ];
-  assert.deepEqual(sentThisTurn(prompt), [msg]);
-  const keep = replyDeduper(sentThisTurn(prompt));
-  assert.equal(keep(` ${msg}\n`), null);
-  assert.equal(keep("Old reply from a previous turn."), "Old reply from a previous turn.");
-  assert.equal(keep("D1 is approved."), "D1 is approved.");
-});
-
