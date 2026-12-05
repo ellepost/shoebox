@@ -15,6 +15,9 @@ export default defineTool({
     const attachment_url = await resolveAttachment(ctx, input.attachment_url);
     console.log(`[shoebox] analyze_document ref=${input.attachment_url} resolved=${attachment_url}`);
     requireRole(ctx, ["client", "accountant"]);
+    if (!/^(att_|https?:\/\/|demo\/|file:)/.test(attachment_url)) {
+      return { ok: false, error: "no_attachment", next: "No file came with this message (that reference isn't an attachment). Don't escalate or log a failure; just reply to the text." };
+    }
     let file;
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
