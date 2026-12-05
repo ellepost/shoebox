@@ -151,26 +151,34 @@ const dedupeReply: LanguageModelMiddleware = {
   async wrapStream({ doStream }) {
     const r = await doStream();
     const keep = replyDeduper();
-    const held = new Map<string, { start: any; text: string }>();
+    const held = new Map<string, { start: any; deltas: any[] }>();
+    const emit = (c: TransformStreamDefaultController<any>, id: string, start: any, deltas: any[], out: string, text: string) => {
+      c.enqueue(start);
+      if (out === text) for (const d of deltas) c.enqueue(d);
+      else {
+        const providerMetadata = deltas.reduce((m, d) => d.providerMetadata ?? m, undefined);
+        c.enqueue({ type: "text-delta", id, delta: out, ...(providerMetadata ? { providerMetadata } : {}) });
+      }
+    };
     const stream = r.stream.pipeThrough(
       new TransformStream<any, any>({
         transform(part, c) {
-          if (part.type === "text-start") held.set(part.id, { start: part, text: "" });
-          else if (part.type === "text-delta" && held.has(part.id)) held.get(part.id)!.text += part.delta;
+          if (part.type === "text-start") held.set(part.id, { start: part, deltas: [] });
+          else if (part.type === "text-delta" && held.has(part.id)) held.get(part.id)!.deltas.push(part);
           else if (part.type === "text-end" && held.has(part.id)) {
-            const { start, text } = held.get(part.id)!;
+            const { start, deltas } = held.get(part.id)!;
             held.delete(part.id);
+            const text = deltas.map((d) => d.delta).join("");
             const out = keep(text);
             if (out === null) return;
-            c.enqueue(start);
-            c.enqueue({ type: "text-delta", id: part.id, delta: out });
+            emit(c, part.id, start, deltas, out, text);
             c.enqueue(part);
           } else c.enqueue(part);
         },
         flush(c) {
-          for (const [id, { start, text }] of held) {
-            c.enqueue(start);
-            c.enqueue({ type: "text-delta", id, delta: text });
+          for (const [id, { start, deltas }] of held) {
+            const text = deltas.map((d) => d.delta).join("");
+            emit(c, id, start, deltas, text, text);
           }
         },
       }),
