@@ -9,10 +9,32 @@ const usage = {
   outputTokens: { total: 0, text: 0, reasoning: 0 },
 };
 
-// Transient errors are rethrown so eve retries them; anything else (billing, auth, bad model id)
-// becomes an honest reply instead of a silent dead turn.
-function shouldFallBack(err: unknown): boolean {
-  return (err as { isRetryable?: boolean })?.isRetryable !== true;
+const RETRY_DELAYS_MS = [2_000, 6_000];
+const MAX_RETRY_DELAY_MS = 20_000;
+
+function isRetryable(err: unknown): boolean {
+  return (err as { isRetryable?: boolean })?.isRetryable === true;
+}
+
+// Honour the provider's "retry in Ns" hint (Gemini free-tier rate limits) when it is short enough.
+function retryDelay(err: unknown, attempt: number): number {
+  const text = `${(err as Error)?.message ?? ""} ${(err as { responseBody?: string })?.responseBody ?? ""}`;
+  const hinted = /retry in ([\d.]+)s/i.exec(text);
+  const ms = hinted ? Math.ceil(Number(hinted[1]) * 1000) + 500 : RETRY_DELAYS_MS[attempt];
+  return Math.min(ms, MAX_RETRY_DELAY_MS);
+}
+
+// Transient errors are retried here a couple of times; after that, or on anything else
+// (billing, auth, bad model id), the sender gets an honest reply instead of a silent dead turn.
+async function withRetries<T>(call: () => PromiseLike<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (err) {
+      if (!isRetryable(err) || attempt >= RETRY_DELAYS_MS.length) throw err;
+      await new Promise((r) => setTimeout(r, retryDelay(err, attempt)));
+    }
+  }
 }
 
 function logFailure(err: unknown) {
@@ -27,9 +49,8 @@ const fallback: LanguageModelMiddleware = {
   specificationVersion: "v4",
   async wrapGenerate({ doGenerate }) {
     try {
-      return await doGenerate();
+      return await withRetries(doGenerate);
     } catch (err) {
-      if (!shouldFallBack(err)) throw err;
       logFailure(err);
       return {
         content: [{ type: "text", text: MODEL_FAILURE_REPLY }],
@@ -41,9 +62,8 @@ const fallback: LanguageModelMiddleware = {
   },
   async wrapStream({ doStream }) {
     try {
-      return await doStream();
+      return await withRetries(doStream);
     } catch (err) {
-      if (!shouldFallBack(err)) throw err;
       logFailure(err);
       const id = "shoebox-fallback";
       return {
