@@ -1,4 +1,5 @@
-import { gateway, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
+import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
+import { languageModel } from "./models";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -62,5 +63,5 @@ const fallback: LanguageModelMiddleware = {
 };
 
 export function resilientModel(modelId: string) {
-  return wrapLanguageModel({ model: gateway(modelId), middleware: fallback });
+  return wrapLanguageModel({ model: languageModel(modelId), middleware: fallback });
 }
