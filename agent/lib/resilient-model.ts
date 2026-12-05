@@ -1,7 +1,7 @@
 import { gateway, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 
 export const MODEL_FAILURE_REPLY =
-  "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've flagged it for your accountant, and you can try again in a few minutes.";
+  "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
 
 const usage = {
   inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
@@ -15,7 +15,11 @@ function shouldFallBack(err: unknown): boolean {
 }
 
 function logFailure(err: unknown) {
-  console.error("[shoebox] model call failed, sending fallback reply", String((err as Error)?.message ?? err).slice(0, 300));
+  const message = String((err as Error)?.message ?? err).slice(0, 300);
+  console.error("[shoebox] model call failed, sending fallback reply", message);
+  import("./store")
+    .then(({ mutate, addEvent }) => mutate((s) => addEvent(s, "system", "model_failure", message.slice(0, 160))))
+    .catch((e) => console.error("[shoebox] could not log model failure", e));
 }
 
 const fallback: LanguageModelMiddleware = {
