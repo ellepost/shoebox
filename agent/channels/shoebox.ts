@@ -45,9 +45,10 @@ async function captureDispatch(request: Request): Promise<Response> {
     console.log(`[shoebox] dispatch capture skipped: ${String(e).slice(0, 120)}`);
   }
   const headers = new Headers(request.headers);
-  headers.delete("content-length");
-  headers.delete("host");
-  return fetch(new URL("/keiki/v1/dispatch", request.url), { method: "POST", headers, body: rawBody });
+  for (const h of ["content-length", "host", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect"]) headers.delete(h);
+  const res = await fetch(new URL("/keiki/v1/dispatch", request.url), { method: "POST", headers, body: rawBody });
+  console.log(`[shoebox] dispatch forwarded status=${res.status}`);
+  return new Response(await res.text(), { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
 }
 
 export default defineChannel({
