@@ -137,7 +137,7 @@ export async function resolveAttachment(ctx: unknown, ref: string): Promise<stri
 
 /** The current turn's upload wins over older prompt notes; an unmatched `att_` id is left to the notes. */
 export function currentTurnAttachment(list: TurnAttachment[], ref: string): TurnAttachment | undefined {
-  const exact = list.find((a) => a.id === ref || (a.filename ?? "").toLowerCase() === ref.trim().toLowerCase());
+  const exact = [...list].reverse().find((a) => a.id === ref || (a.filename ?? "").toLowerCase() === ref.trim().toLowerCase());
   return exact ?? (ref.startsWith("att_") ? undefined : pickAttachment(list, ref));
 }
 

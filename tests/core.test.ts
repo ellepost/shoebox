@@ -109,4 +109,5 @@ test("currentTurnAttachment prefers the current turn's upload, including att_-pr
   assert.equal(currentTurnAttachment(list, "att_old"), undefined);
   assert.equal(currentTurnAttachment(list, "scan.jpg")?.id, "att_new2");
   assert.equal(currentTurnAttachment([], "bank.pdf"), undefined);
+  assert.equal(currentTurnAttachment([...list, { id: "att_new3", filename: "bank-statement-oct-2026.pdf" }], "bank-statement-oct-2026.pdf")?.id, "att_new3");
 });
