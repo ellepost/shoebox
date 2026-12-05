@@ -1,0 +1,59 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeHandle, roleFor } from "../agent/lib/roles.ts";
+import { verify } from "../agent/lib/verify.ts";
+import { seedState } from "../agent/lib/store.ts";
+import { renderQuerySheet } from "../agent/lib/report.ts";
+
+const s = seedState();
+const item = (id: string) => s.items.find((i) => i.id === id)!;
+const base = { issuer: null, account_last4: null, period_start: null, period_end: null, document_date: null, tax_year_end: null, notes: null, legibility_confidence: 0.95 };
+
+test("handles normalize across formats", () => {
+  assert.equal(normalizeHandle("(555) 010-0199"), "+15550100199");
+  assert.equal(normalizeHandle("+1 555-010-0199"), "+15550100199");
+  assert.equal(normalizeHandle("tel:15550100199"), "+15550100199");
+  assert.equal(normalizeHandle("Sam@Example.com"), "sam@example.com");
+});
+
+test("roles come only from env handles", () => {
+  process.env.CLIENT_HANDLE = "+15550100199";
+  process.env.ACCOUNTANT_HANDLE = "accountant@example.com";
+  assert.equal(roleFor("555-010-0199"), "client");
+  assert.equal(roleFor("ACCOUNTANT@example.com"), "accountant");
+  assert.equal(roleFor("+15550100100"), "unknown");
+  assert.equal(roleFor(null), "unknown");
+});
+
+test("bank statement $340 short is a mismatch", () => {
+  const v = verify(item("bank-oct"), { ...base, document_type: "bank_statement", account_last4: "4417", period_end: "2026-10-31", totals: { closing_balance: 47875.32 } });
+  assert.equal(v.result, "mismatch");
+  if (v.result === "mismatch") assert.equal(v.difference, -340);
+});
+
+test("equipment invoice passes on pre-tax amount", () => {
+  const v = verify(item("equip-invoice"), { ...base, document_type: "invoice", document_date: "2026-06-14", totals: { subtotal: 4200, tax: 210, total: 4410 } });
+  assert.equal(v.result, "pass");
+});
+
+test("blurry photo is unreadable", () => {
+  assert.equal(verify(item("bank-oct"), { ...base, document_type: "unreadable", legibility_confidence: 0.2, totals: {} }).result, "unreadable");
+});
+
+test("2024 NOA is wrong period", () => {
+  const v = verify(item("cra-noa-2025"), { ...base, document_type: "notice_of_assessment", tax_year_end: "2024-10-31", totals: {} });
+  assert.equal(v.result, "wrong_period");
+});
+
+test("payroll and GST match the books", () => {
+  assert.equal(verify(item("payroll"), { ...base, document_type: "payroll_summary", totals: { total: 186450 } }).result, "pass");
+  assert.equal(verify(item("gst-return"), { ...base, document_type: "gst_hst_return", totals: { total: 7834.5 } }).result, "pass");
+});
+
+test("wrong document type is caught", () => {
+  assert.equal(verify(item("payroll"), { ...base, document_type: "bank_statement", totals: { total: 1 } }).result, "wrong_document");
+});
+
+test("query sheet has a row per item", () => {
+  assert.equal(renderQuerySheet(s).trim().split("\n").length, s.items.length + 1);
+});

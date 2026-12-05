@@ -1,6 +1,6 @@
 import { defineAgent } from "eve";
 
 export default defineAgent({
-  model: "openai/gpt-6-luna-fast",
+  model: process.env.SHOEBOX_MODEL ?? "openai/gpt-6-luna-fast",
   reasoning: "high",
 });

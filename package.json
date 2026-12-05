@@ -12,9 +12,13 @@
     "dev": "eve dev",
     "eval": "eve eval",
     "start": "eve start",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "reset-demo": "node --experimental-strip-types scripts/reset-demo.ts",
+    "demo-files": "python3 scripts/make-demo-files.py"
   },
   "dependencies": {
+    "@onkeiki/eve": "^0.1.7",
     "@vercel/connect": "2.9.2",
     "ai": "^7.0.172",
     "eve": "^1.9.0",
@@ -25,7 +29,8 @@
     "typescript": "7.0.2"
   },
   "engines": {
-    "node": "26.x"
-  }
-
+    "node": ">=24"
+  },
+  "description": "Shoebox: an iMessage agent that collects year-end documents, checks them against the books, and texts the accountant only for judgment calls.",
+  "license": "MIT"
 }
