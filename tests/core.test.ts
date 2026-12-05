@@ -57,3 +57,17 @@ test("wrong document type is caught", () => {
 test("query sheet has a row per item", () => {
   assert.equal(renderQuerySheet(s).trim().split("\n").length, s.items.length + 1);
 });
+
+test("resolveAttachmentRef maps a filename back to the Keiki attachment id", async () => {
+  const { resolveAttachmentRef } = await import("../agent/lib/keiki.ts");
+  const ctx = {
+    messages: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "send it" },
+      { role: "user", content: [{ type: "text", text: "[Attachment: bank-statement-oct-2026.pdf; attachment_id=att_AbC-12_x; mime=application/pdf; size=9: A bank statement.]" }] },
+    ],
+  };
+  assert.equal(resolveAttachmentRef(ctx, "bank-statement-oct-2026.pdf"), "att_AbC-12_x");
+  assert.equal(resolveAttachmentRef(ctx, "statement.pdf"), "att_AbC-12_x");
+  assert.equal(resolveAttachmentRef(ctx, "att_zzz"), "att_zzz");
+});
