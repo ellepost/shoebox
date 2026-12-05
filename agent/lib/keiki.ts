@@ -27,8 +27,10 @@ export function turnCredentials(ctx: unknown): { turnUrl: string; token: string 
 }
 
 export class AttachmentError extends Error {
-  constructor(public code: "expired" | "download_failed" | "not_found", message: string) {
+  code: "expired" | "download_failed" | "not_found";
+  constructor(code: "expired" | "download_failed" | "not_found", message: string) {
     super(message);
+    this.code = code;
   }
 }
 
@@ -41,6 +43,34 @@ export interface Downloaded {
 const EXT_TYPES: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", heic: "image/heic", webp: "image/webp" };
 const guessType = (name: string) => EXT_TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
+function messageText(m: any): string {
+  if (typeof m?.content === "string") return m.content;
+  if (Array.isArray(m?.content)) return m.content.map((p: any) => (typeof p?.text === "string" ? p.text : "")).join("\n");
+  return "";
+}
+
+/**
+ * Models sometimes pass the filename instead of the attachment id. Keiki puts
+ * `[Attachment: <name>; attachment_id=att_...]` in the user message, so map the ref back to that id.
+ */
+export function resolveAttachmentRef(ctx: unknown, ref: string): string {
+  if (/^(att_|https?:\/\/|demo\/|file:)/.test(ref)) return ref;
+  const messages: any[] = (ctx as any)?.messages ?? [];
+  const notes: { name: string; id: string }[] = [];
+  for (const m of [...messages].reverse()) {
+    if (m?.role !== "user") continue;
+    const text = messageText(m);
+    for (const hit of text.matchAll(/\[Attachment:\s*([^;\]]+);\s*attachment_id=(att_[A-Za-z0-9_-]+)/g)) {
+      notes.push({ name: hit[1].trim(), id: hit[2] });
+    }
+    if (notes.length) break;
+  }
+  const byName = notes.find((n) => n.name === ref || n.name.toLowerCase() === ref.toLowerCase());
+  const resolved = byName?.id ?? (notes.length === 1 ? notes[0].id : ref);
+  if (resolved === ref) console.log(`[shoebox] attachment ref=${ref} unresolved; ${notes.length} attachment notes in latest user message`);
+  return resolved;
+}
+
 /** Downloads a Keiki attachment immediately: signed URL, turn-scoped attachment id, or a local demo file in dev. */
 export async function downloadAttachment(ctx: unknown, ref: string): Promise<Downloaded> {
   if (/^(demo\/|file:)/.test(ref)) {
@@ -48,6 +78,8 @@ export async function downloadAttachment(ctx: unknown, ref: string): Promise<Dow
     const path = resolve(ref.replace(/^file:\/\//, ""));
     return { bytes: new Uint8Array(await readFile(path)), mediaType: guessType(path), filename: path.split("/").pop()! };
   }
+  // Signed links grant access to the file, so they never go into errors, logs or the public activity feed.
+  const label = /^https?:\/\//.test(ref) ? "signed link" : ref;
   let url = ref;
   const headers: Record<string, string> = {};
   if (!/^https?:\/\//.test(ref)) {
@@ -57,9 +89,13 @@ export async function downloadAttachment(ctx: unknown, ref: string): Promise<Dow
     headers.Authorization = `Bearer ${creds.token}`;
   }
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
-  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status})`);
-  if (res.status === 404) throw new AttachmentError("not_found", "Attachment not found");
-  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status})`);
+  if (!res.ok) {
+    const where = label === ref ? `${new URL(url).host}${new URL(url).pathname}` : new URL(url).host;
+    console.log(`[shoebox] attachment ref=${label} fetch=${where} status=${res.status} body=${(await res.text()).slice(0, 200)}`);
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 410) throw new AttachmentError("expired", `Attachment link expired (${res.status}) for ${label}`);
+  if (res.status === 404) throw new AttachmentError("not_found", `Attachment not found: ${label}`);
+  if (!res.ok) throw new AttachmentError("download_failed", `Download failed (${res.status}) for ${label}`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   const cd = res.headers.get("content-disposition") ?? "";
   const filename = /filename="?([^";]+)/.exec(cd)?.[1] ?? ref.split("/").pop()!.split("?")[0];

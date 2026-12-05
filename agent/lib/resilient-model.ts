@@ -1,5 +1,5 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
-import { languageModel } from "./models";
+import { fallbackModels, languageModel } from "./models";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -12,29 +12,75 @@ const usage = {
 const RETRY_DELAYS_MS = [2_000, 6_000];
 const MAX_RETRY_DELAY_MS = 20_000;
 
+// Models whose quota is spent (Gemini free tier allows ~20 requests/day per model), skipped until the hinted time.
+const exhaustedUntil = new Map<string, number>();
+
+function errorText(err: unknown): string {
+  return `${(err as Error)?.message ?? ""} ${(err as { responseBody?: string })?.responseBody ?? ""}`;
+}
+
+function isAbort(err: unknown): boolean {
+  const name = (err as Error)?.name;
+  return name === "AbortError" || name === "TimeoutError" || /turn was cancelled/i.test(errorText(err));
+}
+
+function hintedDelayMs(err: unknown): number | null {
+  const m = /retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(errorText(err));
+  if (!m) return null;
+  return ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3])) * 1000;
+}
+
+/** Quota spent for a long while, or the model is overloaded: move on to the next model instead of waiting. */
+function shouldSwitchModel(err: unknown): boolean {
+  const status = (err as { statusCode?: number })?.statusCode;
+  const hinted = hintedDelayMs(err);
+  return status === 503 || /per day|PerDay/i.test(errorText(err)) || (hinted !== null && hinted > MAX_RETRY_DELAY_MS);
+}
+
 function isRetryable(err: unknown): boolean {
   return (err as { isRetryable?: boolean })?.isRetryable === true;
 }
 
-// Honour the provider's "retry in Ns" hint (Gemini free-tier rate limits) when it is short enough.
-function retryDelay(err: unknown, attempt: number): number {
-  const text = `${(err as Error)?.message ?? ""} ${(err as { responseBody?: string })?.responseBody ?? ""}`;
-  const hinted = /retry in ([\d.]+)s/i.exec(text);
-  const ms = hinted ? Math.ceil(Number(hinted[1]) * 1000) + 500 : RETRY_DELAYS_MS[attempt];
-  return Math.min(ms, MAX_RETRY_DELAY_MS);
-}
-
-// Transient errors are retried here a couple of times; after that, or on anything else
-// (billing, auth, bad model id), the sender gets an honest reply instead of a silent dead turn.
 async function withRetries<T>(call: () => PromiseLike<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await call();
     } catch (err) {
-      if (!isRetryable(err) || attempt >= RETRY_DELAYS_MS.length) throw err;
-      await new Promise((r) => setTimeout(r, retryDelay(err, attempt)));
+      if (isAbort(err) || shouldSwitchModel(err) || !isRetryable(err) || attempt >= RETRY_DELAYS_MS.length) throw err;
+      const hinted = hintedDelayMs(err);
+      await new Promise((r) => setTimeout(r, Math.min(hinted ? hinted + 500 : RETRY_DELAYS_MS[attempt], MAX_RETRY_DELAY_MS)));
     }
   }
+}
+
+/** Runs the call on the primary model, then on each fallback model whose quota isn't known to be spent. */
+async function acrossModels<T>(primaryId: string, primary: () => PromiseLike<T>, onModel: (id: string) => PromiseLike<T>): Promise<T> {
+  const ids = [primaryId, ...fallbackModels.filter((id) => id !== primaryId)];
+  let lastErr: unknown;
+  for (const id of ids) {
+    if ((exhaustedUntil.get(id) ?? 0) > Date.now()) continue;
+    try {
+      return await withRetries(id === primaryId ? primary : () => onModel(id));
+    } catch (err) {
+      if (isAbort(err) || !shouldSwitchModel(err)) throw err;
+      exhaustedUntil.set(id, Date.now() + Math.min(hintedDelayMs(err) ?? 60_000, 3_600_000));
+      console.warn(`[shoebox] model ${id} unavailable, trying next:`, errorText(err).slice(0, 160));
+      lastErr = err;
+    }
+  }
+  // Every model is cooling down (e.g. a gateway-only setup after a 503): try the primary again rather than refuse the turn.
+  if (lastErr === undefined) return withRetries(primary);
+  throw lastErr;
+}
+
+/** Switches to the next model when one runs out of quota or is overloaded. */
+export function modelChain(primaryId: string): LanguageModelMiddleware {
+  const other = (id: string) => languageModel(id) as any;
+  return {
+    specificationVersion: "v4",
+    wrapGenerate: ({ doGenerate, params }) => acrossModels(primaryId, doGenerate, (id) => other(id).doGenerate(params)),
+    wrapStream: ({ doStream, params }) => acrossModels(primaryId, doStream, (id) => other(id).doStream(params)),
+  };
 }
 
 function logFailure(err: unknown) {
@@ -45,12 +91,15 @@ function logFailure(err: unknown) {
     .catch((e) => console.error("[shoebox] could not log model failure", e));
 }
 
-const fallback: LanguageModelMiddleware = {
+// Anything the chain couldn't recover from (billing, auth, every model spent) gets an honest reply
+// instead of a silent dead turn. A cancelled turn is left cancelled.
+const fallbackReply: LanguageModelMiddleware = {
   specificationVersion: "v4",
   async wrapGenerate({ doGenerate }) {
     try {
-      return await withRetries(doGenerate);
+      return await doGenerate();
     } catch (err) {
+      if (isAbort(err)) throw err;
       logFailure(err);
       return {
         content: [{ type: "text", text: MODEL_FAILURE_REPLY }],
@@ -62,8 +111,9 @@ const fallback: LanguageModelMiddleware = {
   },
   async wrapStream({ doStream }) {
     try {
-      return await withRetries(doStream);
+      return await doStream();
     } catch (err) {
+      if (isAbort(err)) throw err;
       logFailure(err);
       const id = "shoebox-fallback";
       return {
@@ -83,5 +133,11 @@ const fallback: LanguageModelMiddleware = {
 };
 
 export function resilientModel(modelId: string) {
-  return wrapLanguageModel({ model: languageModel(modelId), middleware: fallback });
+  // First middleware is outermost: the chain runs inside the fallback reply.
+  return wrapLanguageModel({ model: languageModel(modelId), middleware: [fallbackReply, modelChain(modelId)] });
+}
+
+/** Same model chain without the text fallback, for structured calls such as document vision. */
+export function chainedModel(modelId: string) {
+  return wrapLanguageModel({ model: languageModel(modelId), middleware: modelChain(modelId) });
 }
