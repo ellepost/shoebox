@@ -127,13 +127,18 @@ export function pickAttachment(list: TurnAttachment[], ref: string): TurnAttachm
  * attachment list captured from the current Keiki turn's dispatch payload.
  */
 export async function resolveAttachment(ctx: unknown, ref: string): Promise<string> {
-  const fromNotes = resolveAttachmentRef(ctx, ref);
-  if (fromNotes !== ref || /^(att_|https?:\/\/|demo\/|file:)/.test(ref)) return fromNotes;
+  if (/^(https?:\/\/|demo\/|file:)/.test(ref)) return ref;
   const turnId = attrs(ctx).keikiTurnId;
-  if (!turnId) return ref;
-  const hit = pickAttachment(await turnAttachments(turnId), ref);
-  console.log(`[shoebox] attachment ref=${ref} turn-list=${hit ? hit.id : "none"}`);
-  return hit?.id ?? ref;
+  const list = turnId ? await turnAttachments(turnId) : [];
+  const hit = currentTurnAttachment(list, ref);
+  if (list.length) console.log(`[shoebox] attachment ref=${ref} turn-list=${hit ? hit.id : "none"}`);
+  return hit?.id ?? resolveAttachmentRef(ctx, ref);
+}
+
+/** The current turn's upload wins over older prompt notes; an unmatched `att_` id is left to the notes. */
+export function currentTurnAttachment(list: TurnAttachment[], ref: string): TurnAttachment | undefined {
+  const exact = list.find((a) => a.id === ref || (a.filename ?? "").toLowerCase() === ref.trim().toLowerCase());
+  return exact ?? (ref.startsWith("att_") ? undefined : pickAttachment(list, ref));
 }
 
 /** Downloads a Keiki attachment immediately: signed URL, turn-scoped attachment id, or a local demo file in dev. */

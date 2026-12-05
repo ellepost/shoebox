@@ -96,3 +96,17 @@ test("pickAttachment matches the turn's attachment list by exact name, then pref
   assert.equal(pickAttachment(list, "photo.jpg")?.id, "att_three");
   assert.equal(pickAttachment([], "x.pdf"), undefined);
 });
+
+test("currentTurnAttachment prefers the current turn's upload, including att_-prefixed filenames", async () => {
+  const { currentTurnAttachment } = await import("../agent/lib/keiki.ts");
+  const list = [
+    { id: "att_new1", filename: "bank-statement-oct-2026.pdf" },
+    { id: "att_new2", filename: "att_payroll.pdf" },
+  ];
+  assert.equal(currentTurnAttachment(list, "bank-statement-oct-2026.pdf")?.id, "att_new1");
+  assert.equal(currentTurnAttachment(list, "att_payroll.pdf")?.id, "att_new2");
+  assert.equal(currentTurnAttachment(list, "att_new1")?.id, "att_new1");
+  assert.equal(currentTurnAttachment(list, "att_old"), undefined);
+  assert.equal(currentTurnAttachment(list, "scan.jpg")?.id, "att_new2");
+  assert.equal(currentTurnAttachment([], "bank.pdf"), undefined);
+});
