@@ -53,7 +53,7 @@ Eve's built-in approval prompts are not bridged to Keiki, so approvals are plain
 | --- | --- |
 | `start Brightwater` | Shoebox texts Sam hello and asks for the first missing item |
 | `status` | Progress, pending decisions, `/status` link; query sheet + memo links when complete |
-| `approve D1: <note>` | Item cleared, Sam texted the outcome, `/status` updates |
+| `approve D1: <note>` (or just "yes", "approved, it's the cheque", "no, ask for the bank letter") | Item cleared, Sam texted the outcome, `/status` updates |
 | `reject D1: <note>` | Item reopened, Sam told what is still needed |
 
 ## Error handling

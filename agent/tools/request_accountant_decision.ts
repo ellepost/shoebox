@@ -39,7 +39,7 @@ export default defineTool({
     if (!decision.duplicate) {
       notified = await sendNotice(
         process.env.ACCOUNTANT_HANDLE ?? "",
-        `Shoebox decision ${decision.id} for Brightwater (${item_id}): ${question} Evidence: ${evidence}. Suggested: ${suggested_treatment}. Text the accountant this in 2-3 short lines and remind them to reply "approve ${decision.id}: <note>" or "reject ${decision.id}: <note>".`,
+        `Shoebox decision ${decision.id} for Brightwater (${item_id}): ${question} Evidence: ${evidence}. Suggested: ${suggested_treatment}. Text the accountant this in 2-3 short lines and end by asking, in plain words, whether to go with the suggestion (they can just reply yes or no, with a reason if they like).`,
       );
       if (!notified.ok) await mutate((s) => addEvent(s, "system", "notify_failed", `${decision.id}: ${notified.error}`));
     }
