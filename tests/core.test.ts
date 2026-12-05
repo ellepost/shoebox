@@ -71,3 +71,15 @@ test("resolveAttachmentRef maps a filename back to the Keiki attachment id", asy
   assert.equal(resolveAttachmentRef(ctx, "statement.pdf"), "att_AbC-12_x");
   assert.equal(resolveAttachmentRef(ctx, "att_zzz"), "att_zzz");
 });
+
+test("resolveAttachmentRef reads attachment notes in any field order", async () => {
+  const { resolveAttachmentRef } = await import("../agent/lib/keiki.ts");
+  const ctx = {
+    messages: [
+      { role: "user", content: "[Message; message_id=m1]\n[Attachment: bank-statement-oct-2026.pdf; mime=application/pdf; size=9; attachment_id=att_Q9z]" },
+    ],
+  };
+  assert.equal(resolveAttachmentRef(ctx, "bank-statement-oct-2026.pdf"), "att_Q9z");
+  assert.equal(resolveAttachmentRef({ messages: [{ role: "user", content: "see att_Bare123 please" }] }, "x.pdf"), "att_Bare123");
+  assert.equal(resolveAttachmentRef({ messages: [] }, "x.pdf"), "x.pdf");
+});

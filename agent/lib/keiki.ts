@@ -49,25 +49,44 @@ function messageText(m: any): string {
   return "";
 }
 
+interface AttachmentNote {
+  name: string;
+  id: string;
+}
+
+/** Keiki's `[Attachment: <name>; attachment_id=att_...; mime=...]` notes, in any field order. */
+export function attachmentNotes(text: string): AttachmentNote[] {
+  const notes: AttachmentNote[] = [];
+  for (const hit of text.matchAll(/\[(?:Attachment|File|Document|Image|Photo)[^:\]]*:\s*([^\]]*)/gi)) {
+    const id = (/attachment_id=(att_[A-Za-z0-9_-]+)/.exec(hit[1]) ?? /\b(att_[A-Za-z0-9_-]+)/.exec(hit[1]))?.[1];
+    if (id) notes.push({ name: hit[1].split(/[;\n]/)[0].trim(), id });
+  }
+  if (!notes.length) for (const hit of text.matchAll(/\b(att_[A-Za-z0-9_-]{6,})/g)) notes.push({ name: "", id: hit[1] });
+  return notes;
+}
+
 /**
- * Models sometimes pass the filename instead of the attachment id. Keiki puts
- * `[Attachment: <name>; attachment_id=att_...]` in the user message, so map the ref back to that id.
+ * Models sometimes pass the filename instead of the attachment id. Keiki notes each file in the user
+ * message with its id, so map the ref back to that id (latest message with notes first).
  */
 export function resolveAttachmentRef(ctx: unknown, ref: string): string {
   if (/^(att_|https?:\/\/|demo\/|file:)/.test(ref)) return ref;
   const messages: any[] = (ctx as any)?.messages ?? [];
-  const notes: { name: string; id: string }[] = [];
+  let notes: AttachmentNote[] = [];
   for (const m of [...messages].reverse()) {
     if (m?.role !== "user") continue;
-    const text = messageText(m);
-    for (const hit of text.matchAll(/\[Attachment:\s*([^;\]]+);\s*attachment_id=(att_[A-Za-z0-9_-]+)/g)) {
-      notes.push({ name: hit[1].trim(), id: hit[2] });
-    }
+    notes = attachmentNotes(messageText(m));
     if (notes.length) break;
   }
-  const byName = notes.find((n) => n.name === ref || n.name.toLowerCase() === ref.toLowerCase());
-  const resolved = byName?.id ?? (notes.length === 1 ? notes[0].id : ref);
-  if (resolved === ref) console.log(`[shoebox] attachment ref=${ref} unresolved; ${notes.length} attachment notes in latest user message`);
+  const want = ref.trim().toLowerCase();
+  const byName = notes.find((n) => n.name.toLowerCase() === want) ?? notes.find((n) => n.name.toLowerCase().startsWith(want));
+  const resolved = byName?.id ?? notes[notes.length - 1]?.id ?? ref;
+  if (resolved === ref) {
+    // Shape only, never message text: roles, part types and whether any attachment marker is present.
+    const shape = messages.map((m) => `${m?.role}:${Array.isArray(m?.content) ? m.content.map((p: any) => p?.type).join("+") : typeof m?.content}`).join(",");
+    const all = messages.map(messageText).join("\n");
+    console.log(`[shoebox] attachment ref=${ref} unresolved; messages=${messages.length} [${shape.slice(0, 300)}] hasAtt=${/att_/.test(all)} hasNote=${/\[Attachment/i.test(all)}`);
+  }
   return resolved;
 }
 
