@@ -83,3 +83,31 @@ test("resolveAttachmentRef reads attachment notes in any field order", async () 
   assert.equal(resolveAttachmentRef({ messages: [{ role: "user", content: "see att_Bare123 please" }] }, "x.pdf"), "att_Bare123");
   assert.equal(resolveAttachmentRef({ messages: [] }, "x.pdf"), "x.pdf");
 });
+
+test("pickAttachment matches the turn's attachment list by exact name, then prefix, then latest", async () => {
+  const { pickAttachment } = await import("../agent/lib/keiki.ts");
+  const list = [
+    { id: "att_one", filename: "bank-statement-oct-2026.pdf" },
+    { id: "att_two", filename: "bank-statement-oct-2026.pdf.pdf" },
+    { id: "att_three", filename: null },
+  ];
+  assert.equal(pickAttachment(list, "bank-statement-oct-2026.pdf")?.id, "att_one");
+  assert.equal(pickAttachment(list, "bank-statement-oct")?.id, "att_one");
+  assert.equal(pickAttachment(list, "photo.jpg")?.id, "att_three");
+  assert.equal(pickAttachment([], "x.pdf"), undefined);
+});
+
+test("currentTurnAttachment prefers the current turn's upload, including att_-prefixed filenames", async () => {
+  const { currentTurnAttachment } = await import("../agent/lib/keiki.ts");
+  const list = [
+    { id: "att_new1", filename: "bank-statement-oct-2026.pdf" },
+    { id: "att_new2", filename: "att_payroll.pdf" },
+  ];
+  assert.equal(currentTurnAttachment(list, "bank-statement-oct-2026.pdf")?.id, "att_new1");
+  assert.equal(currentTurnAttachment(list, "att_payroll.pdf")?.id, "att_new2");
+  assert.equal(currentTurnAttachment(list, "att_new1")?.id, "att_new1");
+  assert.equal(currentTurnAttachment(list, "att_old"), undefined);
+  assert.equal(currentTurnAttachment(list, "scan.jpg")?.id, "att_new2");
+  assert.equal(currentTurnAttachment([], "bank.pdf"), undefined);
+  assert.equal(currentTurnAttachment([...list, { id: "att_new3", filename: "bank-statement-oct-2026.pdf" }], "bank-statement-oct-2026.pdf")?.id, "att_new3");
+});

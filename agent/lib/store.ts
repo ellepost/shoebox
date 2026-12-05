@@ -72,6 +72,21 @@ async function redis(command: unknown[]): Promise<unknown> {
 
 const FILE = process.env.SHOEBOX_STATE_FILE ?? (process.env.VERCEL ? "/tmp/shoebox-state.json" : ".shoebox/state.json");
 
+/** Short-lived key/value (Redis when configured, else this instance's memory). */
+const memKv = new Map<string, { value: string; until: number }>();
+export async function kvSet(key: string, value: string, ttlSeconds: number): Promise<void> {
+  if (redisConfig()) {
+    await redis(["SET", key, value, "EX", ttlSeconds]);
+    return;
+  }
+  memKv.set(key, { value, until: Date.now() + ttlSeconds * 1000 });
+}
+export async function kvGet(key: string): Promise<string | null> {
+  if (redisConfig()) return (await redis(["GET", key])) as string | null;
+  const hit = memKv.get(key);
+  return hit && hit.until > Date.now() ? hit.value : null;
+}
+
 export function storageBackend(): "redis" | "file" {
   return redisConfig() ? "redis" : "file";
 }
