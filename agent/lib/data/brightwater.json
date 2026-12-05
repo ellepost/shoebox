@@ -1,0 +1,25 @@
+{
+  "id": "brightwater",
+  "name": "Brightwater Ltd",
+  "contact": "Sam",
+  "fiscalYearEnd": "2026-10-31",
+  "fiscalYearStart": "2025-11-01",
+  "trialBalance": {
+    "bank_4417_closing": 48215.32,
+    "equipment_additions": 4200.0,
+    "wages_expense": 186450.0,
+    "gst_hst_payable": 7834.5,
+    "payments_j_chen": 18000.0
+  },
+  "items": [
+    { "id": "bank-oct", "type": "bank_statement", "description": "October 2026 bank statement, account ending 4417", "verification_rule": "Account ending 4417; period ends 2026-10-31; closing balance must equal 48,215.32 per the trial balance", "expected": { "account_last4": "4417", "period_end": "2026-10-31", "closing_balance": 48215.32 }, "status": "open", "evidence": null, "note": null },
+    { "id": "equip-invoice", "type": "asset_invoice", "description": "Invoice for the equipment bought this year (4,200.00)", "verification_rule": "Dated within FY 2025-11-01..2026-10-31; pre-tax amount must equal equipment additions 4,200.00; capital vs expense needs accountant sign-off", "expected": { "amount": 4200.0, "date_from": "2025-11-01", "date_to": "2026-10-31" }, "status": "open", "evidence": null, "note": null },
+    { "id": "cra-noa-2025", "type": "cra_notice", "description": "CRA notice of assessment for the year ended 2025-10-31", "verification_rule": "Must be a notice of assessment for the taxation year ended 2025-10-31", "expected": { "tax_year_end": "2025-10-31" }, "status": "open", "evidence": null, "note": null },
+    { "id": "j-chen", "type": "question", "description": "What were the payments to J. Chen (18,000.00) for?", "verification_rule": "Client explanation; related-party or personal payments always go to the accountant", "expected": {}, "status": "open", "evidence": null, "note": null },
+    { "id": "payroll", "type": "payroll_summary", "description": "Year-end payroll summary for FY2026", "verification_rule": "Total gross wages must equal wages expense 186,450.00 in the trial balance", "expected": { "total": 186450.0 }, "status": "open", "evidence": null, "note": null },
+    { "id": "gst-return", "type": "gst_hst_return", "description": "GST/HST return(s) covering FY2026", "verification_rule": "Net tax owing must equal GST/HST payable 7,834.50 in the trial balance", "expected": { "total": 7834.5 }, "status": "open", "evidence": null, "note": null },
+    { "id": "t4-summary", "type": "T4_summary", "description": "T4 summary for calendar 2026 (when filed)", "verification_rule": "Employment income should reconcile to payroll", "expected": {}, "status": "open", "evidence": null, "note": null },
+    { "id": "loan", "type": "loan_statement", "description": "Equipment loan statement at 2026-10-31", "verification_rule": "Balance at year end ties to loan payable", "expected": {}, "status": "open", "evidence": null, "note": null },
+    { "id": "credit-card", "type": "credit_card_statement", "description": "Business credit card statement for October 2026", "verification_rule": "Closing balance ties to credit card payable", "expected": {}, "status": "open", "evidence": null, "note": null }
+  ]
+}
