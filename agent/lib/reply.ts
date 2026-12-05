@@ -1,17 +1,24 @@
 const normalize = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** True when `text` repeats a reply the model already wrote earlier in this turn (after the last user message). */
-export function repeatsEarlierReply(prompt: any[], text: string): boolean {
-  const want = normalize(text);
-  if (!want) return false;
-  let lastUser = -1;
-  prompt.forEach((m, i) => {
-    if (m?.role === "user") lastUser = i;
-  });
-  return prompt.slice(lastUser + 1).some(
-    (m) =>
-      m?.role === "assistant" &&
-      Array.isArray(m.content) &&
-      m.content.some((p: any) => p?.type === "text" && normalize(p.text ?? "") && normalize(p.text).includes(want)),
-  );
+/** "X X" (the same message written twice in one part) becomes "X". Anything else is returned unchanged. */
+export function collapseRepeat(text: string): string {
+  const paras = text.trim().split(/\n\s*\n/);
+  if (paras.length % 2 === 0) {
+    const half = paras.length / 2;
+    const a = paras.slice(0, half).join("\n\n");
+    if (normalize(a) === normalize(paras.slice(half).join("\n\n"))) return a;
+  }
+  return text;
+}
+
+/** Tracks the reply texts of one model response so an exact repeat can be dropped. */
+export function replyDeduper() {
+  const seen = new Set<string>();
+  return (text: string): string | null => {
+    const out = collapseRepeat(text);
+    const key = normalize(out);
+    if (key && seen.has(key)) return null;
+    if (key) seen.add(key);
+    return out;
+  };
 }

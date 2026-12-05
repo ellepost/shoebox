@@ -112,16 +112,13 @@ test("currentTurnAttachment prefers the current turn's upload, including att_-pr
   assert.equal(currentTurnAttachment([...list, { id: "att_new3", filename: "bank-statement-oct-2026.pdf" }], "bank-statement-oct-2026.pdf")?.id, "att_new3");
 });
 
-test("repeatsEarlierReply catches a reply repeated after a tool call in the same turn", async () => {
-  const { repeatsEarlierReply } = await import("../agent/lib/reply.ts");
+test("replyDeduper drops an exact repeat in one response and collapses a doubled message", async () => {
+  const { replyDeduper } = await import("../agent/lib/reply.ts");
   const reply = "Got it, thanks. I've passed it to your accountant.";
-  const prompt = [
-    { role: "user", content: [{ type: "text", text: "Here's the statement" }] },
-    { role: "assistant", content: [{ type: "text", text: reply }, { type: "tool-call", toolName: "log_event" }] },
-    { role: "tool", content: [{ type: "tool-result" }] },
-  ];
-  assert.equal(repeatsEarlierReply(prompt, `  ${reply}\n`), true);
-  assert.equal(repeatsEarlierReply(prompt, "Anything else I can help with?"), false);
-  assert.equal(repeatsEarlierReply([...prompt, { role: "user", content: [{ type: "text", text: "ok" }] }], reply), false);
-  assert.equal(repeatsEarlierReply(prompt, ""), false);
+  const keep = replyDeduper();
+  assert.equal(keep(`${reply}\n\n${reply}`), reply);
+  assert.equal(keep(` ${reply}\n`), null);
+  assert.equal(keep("I'll check whether your statement matches."), "I'll check whether your statement matches.");
+  assert.equal(keep("Your statement matches."), "Your statement matches.");
+  assert.equal(keep("Hi!\n\nWhat's next?"), "Hi!\n\nWhat's next?");
 });

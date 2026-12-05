@@ -1,6 +1,6 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import { fallbacksFor, languageModel } from "./models";
-import { repeatsEarlierReply } from "./reply";
+import { replyDeduper } from "./reply";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -133,38 +133,45 @@ const fallbackReply: LanguageModelMiddleware = {
   },
 };
 
-// Models sometimes write the reply, call a tool (e.g. log_event), then write the same reply again;
-// Keiki would send both. Drop a text part that repeats this turn's earlier reply.
+// Within one response, a model sometimes writes the same reply twice (two text parts, or one part with the
+// message repeated); Keiki would send both. Text written before a tool call is narration that Keiki never
+// sends, so only repeats inside the same response are dropped.
 const dedupeReply: LanguageModelMiddleware = {
   specificationVersion: "v4",
-  async wrapGenerate({ doGenerate, params }) {
+  async wrapGenerate({ doGenerate }) {
     const r = await doGenerate();
-    const prompt = params.prompt as any[];
-    return { ...r, content: r.content.filter((p: any) => p.type !== "text" || !repeatsEarlierReply(prompt, p.text)) };
+    const keep = replyDeduper();
+    const content = r.content.flatMap((p: any) => {
+      if (p.type !== "text") return [p];
+      const text = keep(p.text);
+      return text === null ? [] : [{ ...p, text }];
+    });
+    return { ...r, content };
   },
-  async wrapStream({ doStream, params }) {
+  async wrapStream({ doStream }) {
     const r = await doStream();
-    const prompt = params.prompt as any[];
-    const held = new Map<string, any[]>();
-    const texts = new Map<string, string>();
+    const keep = replyDeduper();
+    const held = new Map<string, { start: any; text: string }>();
     const stream = r.stream.pipeThrough(
       new TransformStream<any, any>({
         transform(part, c) {
-          if (part.type === "text-start") {
-            held.set(part.id, [part]);
-            texts.set(part.id, "");
-          } else if (part.type === "text-delta" && held.has(part.id)) {
-            held.get(part.id)!.push(part);
-            texts.set(part.id, texts.get(part.id)! + part.delta);
-          } else if (part.type === "text-end" && held.has(part.id)) {
-            const parts = [...held.get(part.id)!, part];
-            if (!repeatsEarlierReply(prompt, texts.get(part.id)!)) parts.forEach((p) => c.enqueue(p));
+          if (part.type === "text-start") held.set(part.id, { start: part, text: "" });
+          else if (part.type === "text-delta" && held.has(part.id)) held.get(part.id)!.text += part.delta;
+          else if (part.type === "text-end" && held.has(part.id)) {
+            const { start, text } = held.get(part.id)!;
             held.delete(part.id);
-            texts.delete(part.id);
+            const out = keep(text);
+            if (out === null) return;
+            c.enqueue(start);
+            c.enqueue({ type: "text-delta", id: part.id, delta: out });
+            c.enqueue(part);
           } else c.enqueue(part);
         },
         flush(c) {
-          for (const parts of held.values()) parts.forEach((p) => c.enqueue(p));
+          for (const [id, { start, text }] of held) {
+            c.enqueue(start);
+            c.enqueue({ type: "text-delta", id, delta: text });
+          }
         },
       }),
     );
