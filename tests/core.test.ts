@@ -111,3 +111,16 @@ test("currentTurnAttachment prefers the current turn's upload, including att_-pr
   assert.equal(currentTurnAttachment([], "bank.pdf"), undefined);
   assert.equal(currentTurnAttachment([...list, { id: "att_new3", filename: "bank-statement-oct-2026.pdf" }], "bank-statement-oct-2026.pdf")?.id, "att_new3");
 });
+
+test("replyDeduper drops an exact repeat in one response and collapses a doubled message", async () => {
+  const { replyDeduper } = await import("../agent/lib/reply.ts");
+  const reply = "Got it, thanks. I've passed it to your accountant.";
+  const keep = replyDeduper();
+  assert.equal(keep(`${reply}\n\n${reply}`), reply);
+  assert.equal(replyDeduper()(`${reply}\n${reply}`), reply);
+  assert.equal(replyDeduper()("Line one\nLine two\n\nLine one\nLine two"), "Line one\nLine two");
+  assert.equal(keep(` ${reply}\n`), null);
+  assert.equal(keep("I'll check whether your statement matches."), "I'll check whether your statement matches.");
+  assert.equal(keep("Your statement matches."), "Your statement matches.");
+  assert.equal(keep("Hi!\n\nWhat's next?"), "Hi!\n\nWhat's next?");
+});

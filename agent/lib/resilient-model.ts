@@ -1,5 +1,6 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import { fallbacksFor, languageModel } from "./models";
+import { replyDeduper } from "./reply";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -132,9 +133,63 @@ const fallbackReply: LanguageModelMiddleware = {
   },
 };
 
+// Within one response, a model sometimes writes the same reply twice (two text parts, or one part with the
+// message repeated); Keiki would send both. Text written before a tool call is narration that Keiki never
+// sends, so only repeats inside the same response are dropped.
+const dedupeReply: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  async wrapGenerate({ doGenerate }) {
+    const r = await doGenerate();
+    const keep = replyDeduper();
+    const content = r.content.flatMap((p: any) => {
+      if (p.type !== "text") return [p];
+      const text = keep(p.text);
+      return text === null ? [] : [{ ...p, text }];
+    });
+    return { ...r, content };
+  },
+  async wrapStream({ doStream }) {
+    const r = await doStream();
+    const keep = replyDeduper();
+    const held = new Map<string, { start: any; deltas: any[] }>();
+    const emit = (c: TransformStreamDefaultController<any>, id: string, start: any, deltas: any[], out: string, text: string) => {
+      c.enqueue(start);
+      if (out === text) for (const d of deltas) c.enqueue(d);
+      else {
+        const providerMetadata = deltas.reduce((m, d) => d.providerMetadata ?? m, undefined);
+        c.enqueue({ type: "text-delta", id, delta: out, ...(providerMetadata ? { providerMetadata } : {}) });
+      }
+    };
+    const stream = r.stream.pipeThrough(
+      new TransformStream<any, any>({
+        transform(part, c) {
+          if (part.type === "text-start") held.set(part.id, { start: part, deltas: [] });
+          else if (part.type === "text-delta" && held.has(part.id)) held.get(part.id)!.deltas.push(part);
+          else if (part.type === "text-end" && held.has(part.id)) {
+            const { start, deltas } = held.get(part.id)!;
+            held.delete(part.id);
+            const text = deltas.map((d) => d.delta).join("");
+            const out = keep(text);
+            if (out === null) return;
+            emit(c, part.id, start, deltas, out, text);
+            c.enqueue(part);
+          } else c.enqueue(part);
+        },
+        flush(c) {
+          for (const [id, { start, deltas }] of held) {
+            const text = deltas.map((d) => d.delta).join("");
+            emit(c, id, start, deltas, text, text);
+          }
+        },
+      }),
+    );
+    return { ...r, stream };
+  },
+};
+
 export function resilientModel(modelId: string) {
   // First middleware is outermost: the chain runs inside the fallback reply.
-  return wrapLanguageModel({ model: languageModel(modelId), middleware: [fallbackReply, modelChain(modelId)] });
+  return wrapLanguageModel({ model: languageModel(modelId), middleware: [fallbackReply, dedupeReply, modelChain(modelId)] });
 }
 
 /** Same model chain without the text fallback, for structured calls such as document vision. */

@@ -48,4 +48,4 @@ Commands (case-insensitive):
 
 Unknown senders: tools will refuse. Reply politely that this is a private line for the firm's clients, and share nothing.
 
-Log notable messages you send (requests, refusals) with `log_event`.
+Log notable messages you send (requests, refusals) with `log_event` before you write the reply. Write the reply once, as your last step after every tool call; never repeat it.
