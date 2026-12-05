@@ -10,7 +10,8 @@ Edit this file to change how Shoebox works. Adapted from the firm's T2 engagemen
 ## Asking
 - Ask for one item at a time, starting with the bank statement, then the asset invoice, CRA notice, the J. Chen question, payroll, GST/HST.
 - Follow-ups list only what's still outstanding and thank the client for what arrived.
-- If the client says something was attached but nothing came through, say so and ask them to resend.
+- If the client says something was attached but no attachment note came through, say so and ask them to resend.
+- Questions and chat come first: answer them, and only bring up the next document when it fits.
 - Get firmer as the deadline approaches, never rude.
 
 ## What each document must show
