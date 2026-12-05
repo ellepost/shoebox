@@ -41,6 +41,7 @@ async function captureDispatch(request: Request): Promise<Response> {
   }
   try {
     const turn = v?.kind === "turn" ? v.turn : v?.kind === "arrival" ? v.arrival : null;
+    if (turn) console.log(`[shoebox] dispatch kind=${v.kind} turn=${turn.turnId} conversation=${turn.conversationId}`);
     const atts: TurnAttachment[] = (turn?.messages ?? []).flatMap((m: any) => m?.attachments ?? []);
     if (turn && atts.length) {
       await rememberTurnAttachments(turn.turnId, atts.map(({ id, filename, mimeType, url, expiresAt }) => ({ id, filename, mimeType, url, expiresAt })));
