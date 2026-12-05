@@ -29,24 +29,29 @@ const publicState = async () => {
  */
 async function captureDispatch(request: Request): Promise<Response> {
   const rawBody = await request.text();
+  const { verifyKeikiDispatch, KeikiSignatureError } = await import("@onkeiki/channels");
+  let v: any;
   try {
-    const { verifyKeikiDispatch } = await import("@onkeiki/channels");
-    const v: any = await verifyKeikiDispatch(
-      { rawBody, headers: request.headers },
-      { turnKeys: {}, requireTurnToken: true },
-    );
-    const turn = v.kind === "turn" ? v.turn : v.kind === "arrival" ? v.arrival : null;
+    v = await verifyKeikiDispatch({ rawBody, headers: request.headers }, { turnKeys: {}, requireTurnToken: true });
+  } catch (e) {
+    if (e instanceof KeikiSignatureError) {
+      return Response.json({ error: e.code }, { status: e.code === "malformed_payload" ? 400 : 401 });
+    }
+    console.log(`[shoebox] dispatch capture skipped: ${String(e).slice(0, 120)}`);
+  }
+  try {
+    const turn = v?.kind === "turn" ? v.turn : v?.kind === "arrival" ? v.arrival : null;
     const atts: TurnAttachment[] = (turn?.messages ?? []).flatMap((m: any) => m?.attachments ?? []);
     if (turn && atts.length) {
       await rememberTurnAttachments(turn.turnId, atts.map(({ id, filename, mimeType, url, expiresAt }) => ({ id, filename, mimeType, url, expiresAt })));
       console.log(`[shoebox] turn ${turn.turnId} attachments=${atts.map((a) => a.id).join(",")}`);
     }
   } catch (e) {
-    console.log(`[shoebox] dispatch capture skipped: ${String(e).slice(0, 120)}`);
+    console.log(`[shoebox] attachment capture failed: ${String(e).slice(0, 120)}`);
   }
   const headers = new Headers(request.headers);
   for (const h of ["content-length", "host", "transfer-encoding", "connection", "keep-alive", "upgrade", "expect"]) headers.delete(h);
-  const res = await fetch(new URL("/keiki/v1/dispatch", request.url), { method: "POST", headers, body: rawBody });
+  const res = await fetch(new URL("/keiki/v1/dispatch", process.env.SHOEBOX_PUBLIC_URL || request.url), { method: "POST", headers, body: rawBody });
   console.log(`[shoebox] dispatch forwarded status=${res.status}`);
   return new Response(await res.text(), { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
 }
