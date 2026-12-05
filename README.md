@@ -65,6 +65,7 @@ Eve's built-in approval prompts are not bridged to Keiki, so approvals are plain
 | Wrong document / wrong account | Names what it got and what is needed |
 | Total doesn't match the books | Tells Sam it's with the accountant, creates a decision with expected/actual/difference |
 | Download, model or tool failure | Retries once, then tells Sam honestly and flags it for the accountant |
+| Agent model call fails (gateway down, quota) | `agent/hooks/model-failure.ts` sends a fallback text on the still-open Keiki turn and logs it on `/status` |
 | Expired attachment link | Asks Sam to resend |
 | Unknown sender | Polite refusal, no data |
 | Non-accountant approves/rejects | Refused in code |
