@@ -79,7 +79,7 @@ export function resolveAttachmentRef(ctx: unknown, ref: string): string {
     if (notes.length) break;
   }
   const want = ref.trim().toLowerCase();
-  const byName = notes.find((n) => n.name.toLowerCase() === want || n.name.toLowerCase().startsWith(want));
+  const byName = notes.find((n) => n.name.toLowerCase() === want) ?? notes.find((n) => n.name.toLowerCase().startsWith(want));
   const resolved = byName?.id ?? notes[notes.length - 1]?.id ?? ref;
   if (resolved === ref) {
     // Shape only, never message text: roles, part types and whether any attachment marker is present.
