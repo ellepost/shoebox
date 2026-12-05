@@ -68,7 +68,9 @@ async function acrossModels<T>(primaryId: string, primary: () => PromiseLike<T>,
       lastErr = err;
     }
   }
-  throw lastErr ?? new Error("All models are out of quota");
+  // Every model is cooling down (e.g. a gateway-only setup after a 503): try the primary again rather than refuse the turn.
+  if (lastErr === undefined) return withRetries(primary);
+  throw lastErr;
 }
 
 /** Switches to the next model when one runs out of quota or is overloaded. */
