@@ -83,3 +83,16 @@ test("resolveAttachmentRef reads attachment notes in any field order", async () 
   assert.equal(resolveAttachmentRef({ messages: [{ role: "user", content: "see att_Bare123 please" }] }, "x.pdf"), "att_Bare123");
   assert.equal(resolveAttachmentRef({ messages: [] }, "x.pdf"), "x.pdf");
 });
+
+test("pickAttachment matches the turn's attachment list by exact name, then prefix, then latest", async () => {
+  const { pickAttachment } = await import("../agent/lib/keiki.ts");
+  const list = [
+    { id: "att_one", filename: "bank-statement-oct-2026.pdf" },
+    { id: "att_two", filename: "bank-statement-oct-2026.pdf.pdf" },
+    { id: "att_three", filename: null },
+  ];
+  assert.equal(pickAttachment(list, "bank-statement-oct-2026.pdf")?.id, "att_one");
+  assert.equal(pickAttachment(list, "bank-statement-oct")?.id, "att_one");
+  assert.equal(pickAttachment(list, "photo.jpg")?.id, "att_three");
+  assert.equal(pickAttachment([], "x.pdf"), undefined);
+});

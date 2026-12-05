@@ -1,7 +1,7 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { requireRole } from "../lib/guard";
-import { AttachmentError, downloadAttachment, resolveAttachmentRef } from "../lib/keiki";
+import { AttachmentError, downloadAttachment, resolveAttachment } from "../lib/keiki";
 import { mutate, addEvent } from "../lib/store";
 import { extractDocument } from "../lib/vision";
 
@@ -12,7 +12,7 @@ export default defineTool({
     attachment_url: z.string().min(1).describe("Keiki attachment_id (att_...) or signed attachment URL"),
   }),
   async execute(input, ctx) {
-    const attachment_url = resolveAttachmentRef(ctx, input.attachment_url);
+    const attachment_url = await resolveAttachment(ctx, input.attachment_url);
     console.log(`[shoebox] analyze_document ref=${input.attachment_url} resolved=${attachment_url}`);
     requireRole(ctx, ["client", "accountant"]);
     let file;

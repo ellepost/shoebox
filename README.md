@@ -116,7 +116,7 @@ npx eve link --non-interactive --project shoebox
 npx eve deploy --non-interactive --yes
 ```
 
-Add an Upstash Redis store from the Vercel Marketplace (it injects the REST env vars), set the variables above, and point the Keiki agent at push mode with `dispatchUrl` = `https://<your-app>/keiki/v1/dispatch`. The AI Gateway authenticates through the project's OIDC token on Vercel.
+Add an Upstash Redis store from the Vercel Marketplace (it injects the REST env vars), set the variables above, and point the Keiki agent at push mode with `dispatchUrl` = `https://<your-app>/shoebox/keiki/dispatch`. That route verifies the turn, keeps its attachment list (ids, filenames, signed links) so `analyze_document` can find a file even when the model passes only its filename, then hands the request to the Keiki channel at `/keiki/v1/dispatch` unchanged. The AI Gateway authenticates through the project's OIDC token on Vercel.
 
 ### Reset between takes
 

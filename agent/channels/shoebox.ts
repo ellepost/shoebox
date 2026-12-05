@@ -1,5 +1,6 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { loadState, resetState, storageBackend } from "../lib/store";
+import { rememberTurnAttachments, type TurnAttachment } from "../lib/keiki";
 import { renderMemo, renderQuerySheet, renderStatusPage } from "../lib/report";
 
 function authorized(request: Request): boolean {
@@ -22,8 +23,36 @@ const publicState = async () => {
   };
 };
 
+/**
+ * Keiki dispatches here first: verify the request, keep the turn's attachment list (the eve channel only
+ * hands the model the text), then pass the untouched request on to the Keiki eve channel.
+ */
+async function captureDispatch(request: Request): Promise<Response> {
+  const rawBody = await request.text();
+  try {
+    const { verifyKeikiDispatch } = await import("@onkeiki/channels");
+    const v: any = await verifyKeikiDispatch(
+      { rawBody, headers: request.headers },
+      { turnKeys: {}, requireTurnToken: true },
+    );
+    const turn = v.kind === "turn" ? v.turn : v.kind === "arrival" ? v.arrival : null;
+    const atts: TurnAttachment[] = (turn?.messages ?? []).flatMap((m: any) => m?.attachments ?? []);
+    if (turn && atts.length) {
+      await rememberTurnAttachments(turn.turnId, atts.map(({ id, filename, mimeType, url, expiresAt }) => ({ id, filename, mimeType, url, expiresAt })));
+      console.log(`[shoebox] turn ${turn.turnId} attachments=${atts.map((a) => a.id).join(",")}`);
+    }
+  } catch (e) {
+    console.log(`[shoebox] dispatch capture skipped: ${String(e).slice(0, 120)}`);
+  }
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  headers.delete("host");
+  return fetch(new URL("/keiki/v1/dispatch", request.url), { method: "POST", headers, body: rawBody });
+}
+
 export default defineChannel({
   routes: [
+    POST("/shoebox/keiki/dispatch", captureDispatch),
     GET("/eve/v1/shoebox/status", async () => new Response(renderStatusPage(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })),
     GET("/status", async () => new Response(renderStatusPage(), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } })),
     GET("/eve/v1/shoebox/state.json", async () => Response.json(await publicState(), { headers: { "cache-control": "no-store" } })),

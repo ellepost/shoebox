@@ -90,6 +90,52 @@ export function resolveAttachmentRef(ctx: unknown, ref: string): string {
   return resolved;
 }
 
+export interface TurnAttachment {
+  id: string;
+  filename: string | null;
+  mimeType?: string;
+  url?: string;
+  expiresAt?: string;
+}
+
+const turnKey = (turnId: string) => `shoebox:turn:${turnId}:attachments`;
+
+/** Keeps a verified turn's attachment list (ids, names, signed links) for the tools that run during it. */
+export async function rememberTurnAttachments(turnId: string, attachments: TurnAttachment[]): Promise<void> {
+  if (!attachments.length) return;
+  const { kvSet } = await import("./store");
+  const prev = await turnAttachments(turnId);
+  const merged = [...prev.filter((p) => !attachments.some((a) => a.id === p.id)), ...attachments];
+  await kvSet(turnKey(turnId), JSON.stringify(merged), 24 * 3600);
+}
+
+export async function turnAttachments(turnId: string): Promise<TurnAttachment[]> {
+  const { kvGet } = await import("./store");
+  const raw = await kvGet(turnKey(turnId)).catch(() => null);
+  return raw ? (JSON.parse(raw) as TurnAttachment[]) : [];
+}
+
+/** Picks the attachment a (possibly mangled) filename refers to: exact name, then prefix, then the latest one. */
+export function pickAttachment(list: TurnAttachment[], ref: string): TurnAttachment | undefined {
+  const want = ref.trim().toLowerCase();
+  const name = (a: TurnAttachment) => (a.filename ?? "").toLowerCase();
+  return list.find((a) => name(a) === want) ?? list.find((a) => want && name(a).startsWith(want)) ?? list[list.length - 1];
+}
+
+/**
+ * Resolves what the model passed to something downloadable: the prompt's attachment notes first, then the
+ * attachment list captured from the current Keiki turn's dispatch payload.
+ */
+export async function resolveAttachment(ctx: unknown, ref: string): Promise<string> {
+  const fromNotes = resolveAttachmentRef(ctx, ref);
+  if (fromNotes !== ref || /^(att_|https?:\/\/|demo\/|file:)/.test(ref)) return fromNotes;
+  const turnId = attrs(ctx).keikiTurnId;
+  if (!turnId) return ref;
+  const hit = pickAttachment(await turnAttachments(turnId), ref);
+  console.log(`[shoebox] attachment ref=${ref} turn-list=${hit ? hit.id : "none"}`);
+  return hit?.id ?? ref;
+}
+
 /** Downloads a Keiki attachment immediately: signed URL, turn-scoped attachment id, or a local demo file in dev. */
 export async function downloadAttachment(ctx: unknown, ref: string): Promise<Downloaded> {
   if (/^(demo\/|file:)/.test(ref)) {
