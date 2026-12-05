@@ -1,5 +1,6 @@
 import { wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 import { fallbacksFor, languageModel } from "./models";
+import { repeatsEarlierReply } from "./reply";
 
 export const MODEL_FAILURE_REPLY =
   "Sorry, I hit a technical problem and couldn't finish that. Nothing was changed on your file. I've logged it for your accountant; please try again in a few minutes.";
@@ -132,9 +133,48 @@ const fallbackReply: LanguageModelMiddleware = {
   },
 };
 
+// Models sometimes write the reply, call a tool (e.g. log_event), then write the same reply again;
+// Keiki would send both. Drop a text part that repeats this turn's earlier reply.
+const dedupeReply: LanguageModelMiddleware = {
+  specificationVersion: "v4",
+  async wrapGenerate({ doGenerate, params }) {
+    const r = await doGenerate();
+    const prompt = params.prompt as any[];
+    return { ...r, content: r.content.filter((p: any) => p.type !== "text" || !repeatsEarlierReply(prompt, p.text)) };
+  },
+  async wrapStream({ doStream, params }) {
+    const r = await doStream();
+    const prompt = params.prompt as any[];
+    const held = new Map<string, any[]>();
+    const texts = new Map<string, string>();
+    const stream = r.stream.pipeThrough(
+      new TransformStream<any, any>({
+        transform(part, c) {
+          if (part.type === "text-start") {
+            held.set(part.id, [part]);
+            texts.set(part.id, "");
+          } else if (part.type === "text-delta" && held.has(part.id)) {
+            held.get(part.id)!.push(part);
+            texts.set(part.id, texts.get(part.id)! + part.delta);
+          } else if (part.type === "text-end" && held.has(part.id)) {
+            const parts = [...held.get(part.id)!, part];
+            if (!repeatsEarlierReply(prompt, texts.get(part.id)!)) parts.forEach((p) => c.enqueue(p));
+            held.delete(part.id);
+            texts.delete(part.id);
+          } else c.enqueue(part);
+        },
+        flush(c) {
+          for (const parts of held.values()) parts.forEach((p) => c.enqueue(p));
+        },
+      }),
+    );
+    return { ...r, stream };
+  },
+};
+
 export function resilientModel(modelId: string) {
   // First middleware is outermost: the chain runs inside the fallback reply.
-  return wrapLanguageModel({ model: languageModel(modelId), middleware: [fallbackReply, modelChain(modelId)] });
+  return wrapLanguageModel({ model: languageModel(modelId), middleware: [fallbackReply, dedupeReply, modelChain(modelId)] });
 }
 
 /** Same model chain without the text fallback, for structured calls such as document vision. */
